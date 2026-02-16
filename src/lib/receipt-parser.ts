@@ -33,7 +33,11 @@ export type AIParseResult =
   | { status: "error" };
 
 class RateLimitError extends Error {
-  name = "RateLimitError" as const;
+  override name = "RateLimitError";
+}
+
+class DailyLimitError extends RateLimitError {
+  override name = "DailyLimitError";
 }
 
 // --- Pre-filter for obviously non-financial emails ---
@@ -498,7 +502,33 @@ function validateParsedReceipt(
 const RPM_LIMIT = 25; // Cerebras free tier: 30 RPM, keep 5 buffer
 const RPM_WINDOW_MS = 60_000;
 const MAX_RETRIES = 2; // fewer retries since we properly pace now
-const CEREBRAS_MODEL = process.env.CEREBRAS_MODEL || "llama-3.3-70b";
+const CEREBRAS_MODELS: string[] = (
+  process.env.CEREBRAS_MODELS ||
+  process.env.CEREBRAS_MODEL ||
+  "llama-3.3-70b"
+).split(",").map((m) => m.trim()).filter(Boolean);
+
+let currentModelIndex = 0;
+const exhaustedModels = new Set<string>();
+
+function getCurrentModel(): string | null {
+  // Find first non-exhausted model starting from currentModelIndex
+  for (let i = 0; i < CEREBRAS_MODELS.length; i++) {
+    const idx = (currentModelIndex + i) % CEREBRAS_MODELS.length;
+    if (!exhaustedModels.has(CEREBRAS_MODELS[idx])) {
+      currentModelIndex = idx;
+      return CEREBRAS_MODELS[idx];
+    }
+  }
+  return null; // all models exhausted
+}
+
+function markModelExhausted(model: string): void {
+  exhaustedModels.add(model);
+  console.log(`[Cerebras] Model "${model}" exhausted. Remaining: ${
+    CEREBRAS_MODELS.filter((m) => !exhaustedModels.has(m)).join(", ") || "none"
+  }`);
+}
 
 // Sliding window of call timestamps
 const callTimestamps: number[] = [];
@@ -569,9 +599,9 @@ async function rateLimitedFetch(url: string, options: RequestInit): Promise<Resp
       if (retryAfter) {
         const seconds = parseInt(retryAfter, 10);
         if (!isNaN(seconds) && seconds > 120) {
-          // Daily/hourly limit hit — don't wait, fail fast to trigger regex fallback
-          console.log(`[Cerebras] 429 — Retry-After: ${seconds}s (too long), failing immediately`);
-          throw new RateLimitError(`Rate limit: Retry-After ${seconds}s exceeds cap`);
+          // Daily/hourly limit hit — don't wait, fail fast to trigger model rotation
+          console.log(`[Cerebras] 429 — Retry-After: ${seconds}s (daily limit), failing immediately`);
+          throw new DailyLimitError(`Daily rate limit: Retry-After ${seconds}s exceeds cap`);
         }
         if (!isNaN(seconds) && seconds > 0) {
           console.log(`[Cerebras] 429 — Retry-After: ${seconds}s, waiting...`);
@@ -716,17 +746,29 @@ ${bodyText}`;
     return { status: "success", ...validated };
   };
 
-  try {
-    logger?.ui(`  Calling Cerebras (single, model: ${CEREBRAS_MODEL})...`);
-    return await attemptWithModel(CEREBRAS_MODEL);
-  } catch (err) {
-    if (err instanceof RateLimitError) {
-      logger?.geminiError("Single", `Rate limited: "${email.subject.slice(0, 60)}"`);
+  while (true) {
+    const model = getCurrentModel();
+    if (!model) {
+      logger?.ui("  All models exhausted, falling back to regex");
       return { status: "rate_limited" };
     }
-    const isTimeout = err instanceof Error && err.name === "AbortError";
-    logger?.geminiError("Single", isTimeout ? "Request timed out (30s)" : `${err}`);
-    return { status: "error" };
+    try {
+      logger?.ui(`  Calling Cerebras (single, model: ${model})...`);
+      return await attemptWithModel(model);
+    } catch (err) {
+      if (err instanceof DailyLimitError) {
+        markModelExhausted(model);
+        logger?.ui(`  Model "${model}" daily limit hit, trying next...`);
+        continue; // try next model
+      }
+      if (err instanceof RateLimitError) {
+        logger?.geminiError("Single", `Rate limited: "${email.subject.slice(0, 60)}"`);
+        return { status: "rate_limited" };
+      }
+      const isTimeout = err instanceof Error && err.name === "AbortError";
+      logger?.geminiError("Single", isTimeout ? "Request timed out (30s)" : `${err}`);
+      return { status: "error" };
+    }
   }
 }
 
@@ -864,16 +906,28 @@ ${emailBlocks}`;
     return results;
   };
 
-  try {
-    return await attemptBatchWithModel(CEREBRAS_MODEL);
-  } catch (err) {
-    if (err instanceof RateLimitError) {
-      logger?.geminiError("Batch", "Rate limited");
+  while (true) {
+    const model = getCurrentModel();
+    if (!model) {
+      logger?.ui("  All models exhausted, falling back to regex");
       return emails.map(() => ({ status: "rate_limited" as const }));
     }
-    const isTimeout = err instanceof Error && err.name === "AbortError";
-    logger?.geminiError("Batch", isTimeout ? "Request timed out (30s)" : `${err}`);
-    return emails.map(() => ({ status: "error" as const }));
+    try {
+      return await attemptBatchWithModel(model);
+    } catch (err) {
+      if (err instanceof DailyLimitError) {
+        markModelExhausted(model);
+        logger?.ui(`  Model "${model}" daily limit hit, trying next...`);
+        continue; // try next model
+      }
+      if (err instanceof RateLimitError) {
+        logger?.geminiError("Batch", "Rate limited");
+        return emails.map(() => ({ status: "rate_limited" as const }));
+      }
+      const isTimeout = err instanceof Error && err.name === "AbortError";
+      logger?.geminiError("Batch", isTimeout ? "Request timed out (30s)" : `${err}`);
+      return emails.map(() => ({ status: "error" as const }));
+    }
   }
 }
 
