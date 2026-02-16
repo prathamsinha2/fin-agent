@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { runGmailSync } from "@/lib/gmail-sync";
@@ -59,19 +59,23 @@ export async function POST() {
     },
   }).eq("id", user.id);
 
-  // Fire-and-forget: run sync as a detached promise.
-  // In dev mode the Node process stays alive so this works.
-  // stdout/console output will show in the terminal normally.
-  void runGmailSync(user.id).catch(async (err) => {
-    console.error("Background sync failed:", err);
-    await admin.from("users").update({
-      gmail_sync_status: "failed",
-      gmail_sync_progress: {
-        phase: "done",
-        error: `Sync crashed: ${err instanceof Error ? err.message : String(err)}`,
-        logs: [`[ERROR] Sync crashed: ${err instanceof Error ? err.message : String(err)}`],
-      },
-    }).eq("id", user.id);
+  // Use Next.js after() to run sync in the background.
+  // This returns the response immediately but keeps the serverless
+  // function alive (respects maxDuration) so the sync completes.
+  after(async () => {
+    try {
+      await runGmailSync(user.id);
+    } catch (err) {
+      console.error("Background sync failed:", err);
+      await admin.from("users").update({
+        gmail_sync_status: "failed",
+        gmail_sync_progress: {
+          phase: "done",
+          error: `Sync crashed: ${err instanceof Error ? err.message : String(err)}`,
+          logs: [`[ERROR] Sync crashed: ${err instanceof Error ? err.message : String(err)}`],
+        },
+      }).eq("id", user.id);
+    }
   });
 
   return NextResponse.json({ started: true });

@@ -1,7 +1,9 @@
 import { google } from "googleapis";
 
 const SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"];
-const REDIRECT_URI = "http://localhost:3000/api/gmail/callback";
+const REDIRECT_URI =
+  (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000") +
+  "/api/gmail/callback";
 
 export function getOAuth2Client() {
   return new google.auth.OAuth2(
