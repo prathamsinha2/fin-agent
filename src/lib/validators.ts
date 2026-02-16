@@ -6,12 +6,14 @@ export const transactionSchema = z.object({
   type: z.enum(["subscription", "one_time", "recurring", "refund"]),
   category: z.enum([
     "streaming", "music", "gaming", "software", "cloud_storage",
-    "productivity", "news_media", "fitness", "food_delivery",
+    "productivity", "news_media", "fitness", "food_delivery", "groceries",
     "transportation", "shopping", "insurance", "utilities",
     "education", "finance", "health", "communication", "other",
   ]).nullable().optional(),
   transaction_date: z.string().min(1, "Date is required"),
   description: z.string().max(500).nullable().optional(),
+  payment_mode: z.enum(["upi", "credit_card", "debit_card", "net_banking", "wallet", "auto_debit", "other"]).nullable().optional(),
+  payment_source: z.string().max(200).nullable().optional(),
 });
 
 export const subscriptionSchema = z.object({
@@ -22,7 +24,7 @@ export const subscriptionSchema = z.object({
   next_billing_date: z.string().nullable().optional(),
   category: z.enum([
     "streaming", "music", "gaming", "software", "cloud_storage",
-    "productivity", "news_media", "fitness", "food_delivery",
+    "productivity", "news_media", "fitness", "food_delivery", "groceries",
     "transportation", "shopping", "insurance", "utilities",
     "education", "finance", "health", "communication", "other",
   ]).nullable().optional(),

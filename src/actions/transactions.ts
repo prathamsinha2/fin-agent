@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { createServerClient } from "@/lib/supabase/server";
 import { getUserId } from "@/lib/get-user";
 import { transactionSchema } from "@/lib/validators";
-import type { Transaction, TransactionCategory } from "@/types/database";
+import type { Transaction, TransactionCategory, PaymentMode } from "@/types/database";
 
 export interface TransactionFilters {
   category?: TransactionCategory | null;
   type?: Transaction["type"] | null;
+  payment_mode?: PaymentMode | null;
   search?: string;
   page?: number;
   pageSize?: number;
@@ -17,7 +18,7 @@ export interface TransactionFilters {
 export async function getTransactions(filters: TransactionFilters = {}) {
   const supabase = await createServerClient();
   const userId = await getUserId();
-  const { category, type, search, page = 1, pageSize = 20 } = filters;
+  const { category, type, payment_mode, search, page = 1, pageSize = 20 } = filters;
 
   let query = supabase
     .from("transactions")
@@ -27,6 +28,7 @@ export async function getTransactions(filters: TransactionFilters = {}) {
 
   if (category) query = query.eq("category", category);
   if (type) query = query.eq("type", type);
+  if (payment_mode) query = query.eq("payment_mode", payment_mode);
   if (search) query = query.ilike("merchant", `%${search}%`);
 
   const from = (page - 1) * pageSize;
@@ -60,6 +62,8 @@ export async function createTransaction(formData: unknown) {
     category: parsed.data.category ?? null,
     transaction_date: parsed.data.transaction_date,
     description: parsed.data.description ?? null,
+    payment_mode: parsed.data.payment_mode ?? null,
+    payment_source: parsed.data.payment_source ?? null,
     source: "manual",
   });
 
@@ -89,6 +93,8 @@ export async function updateTransaction(id: string, formData: unknown) {
       category: parsed.data.category ?? null,
       transaction_date: parsed.data.transaction_date,
       description: parsed.data.description ?? null,
+      payment_mode: parsed.data.payment_mode ?? null,
+      payment_source: parsed.data.payment_source ?? null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)

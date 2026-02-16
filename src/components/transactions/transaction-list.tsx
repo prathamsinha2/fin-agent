@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search, Receipt } from "lucide-react";
+import { Plus, Search, Receipt, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -23,10 +23,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { TransactionDialog } from "./transaction-dialog";
 import { TransactionRowActions } from "./transaction-row-actions";
-import { CATEGORY_LABELS, TRANSACTION_TYPE_LABELS } from "@/lib/constants";
+import { CATEGORY_LABELS, TRANSACTION_TYPE_LABELS, PAYMENT_MODE_LABELS } from "@/lib/constants";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { getTransactions, type TransactionFilters } from "@/actions/transactions";
-import type { Transaction, TransactionCategory } from "@/types/database";
+import type { Transaction, TransactionCategory, PaymentMode } from "@/types/database";
 
 interface TransactionListProps {
   initialTransactions: Transaction[];
@@ -51,6 +51,20 @@ export function TransactionList({ initialTransactions, initialTotal }: Transacti
       setTotal(result.total);
     });
   }
+
+  function goToPage(page: number) {
+    const updated = { ...filters, page };
+    setFilters(updated);
+    startTransition(async () => {
+      const result = await getTransactions(updated);
+      setTransactions(result.transactions);
+      setTotal(result.total);
+    });
+  }
+
+  const currentPage = filters.page ?? 1;
+  const pageSize = filters.pageSize ?? 20;
+  const totalPages = Math.ceil(total / pageSize);
 
   function handleEdit(transaction: Transaction) {
     setEditingTransaction(transaction);
@@ -77,6 +91,16 @@ export function TransactionList({ initialTransactions, initialTotal }: Transacti
     one_time: "bg-chart-2/10 text-emerald border-chart-2/20",
     recurring: "bg-chart-3/10 text-purple border-chart-3/20",
     refund: "bg-chart-5/10 text-destructive border-chart-5/20",
+  };
+
+  const paymentModeColor: Record<string, string> = {
+    upi: "bg-green-500/10 text-green-400 border-green-500/20",
+    credit_card: "bg-blue-500/10 text-blue-400 border-blue-500/20",
+    debit_card: "bg-cyan-500/10 text-cyan-400 border-cyan-500/20",
+    net_banking: "bg-orange-500/10 text-orange-400 border-orange-500/20",
+    wallet: "bg-yellow-500/10 text-yellow-400 border-yellow-500/20",
+    auto_debit: "bg-purple-500/10 text-purple-400 border-purple-500/20",
+    other: "bg-gray-500/10 text-gray-400 border-gray-500/20",
   };
 
   return (
@@ -125,6 +149,23 @@ export function TransactionList({ initialTransactions, initialTotal }: Transacti
             ))}
           </SelectContent>
         </Select>
+        <Select
+          onValueChange={(v) =>
+            applyFilters({ payment_mode: v === "all" ? null : (v as PaymentMode) })
+          }
+        >
+          <SelectTrigger className="w-full sm:w-[160px]">
+            <SelectValue placeholder="Payment Mode" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Modes</SelectItem>
+            {Object.entries(PAYMENT_MODE_LABELS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Button onClick={() => setDialogOpen(true)}>
           <Plus className="w-4 h-4 mr-2" />
           Add Transaction
@@ -154,6 +195,8 @@ export function TransactionList({ initialTransactions, initialTotal }: Transacti
                   <TableHead>Merchant</TableHead>
                   <TableHead>Category</TableHead>
                   <TableHead>Type</TableHead>
+                  <TableHead>Mode</TableHead>
+                  <TableHead>Source</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead className="w-10" />
                 </TableRow>
@@ -177,6 +220,16 @@ export function TransactionList({ initialTransactions, initialTotal }: Transacti
                         {TRANSACTION_TYPE_LABELS[t.type] ?? t.type}
                       </Badge>
                     </TableCell>
+                    <TableCell>
+                      {t.payment_mode && (
+                        <Badge className={`text-xs border ${paymentModeColor[t.payment_mode] ?? ""}`} variant="outline">
+                          {PAYMENT_MODE_LABELS[t.payment_mode] ?? t.payment_mode}
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {t.payment_source ?? ""}
+                    </TableCell>
                     <TableCell className="text-right font-mono font-medium">
                       {t.type === "refund" ? "+" : "-"}
                       {formatCurrency(t.amount, t.currency)}
@@ -192,11 +245,52 @@ export function TransactionList({ initialTransactions, initialTotal }: Transacti
                 ))}
               </TableBody>
             </Table>
-            {total > 20 && (
+            {totalPages > 1 && (
               <div className="flex items-center justify-between px-4 py-3 border-t border-border/50">
                 <p className="text-sm text-muted-foreground">
-                  Showing {transactions.length} of {total}
+                  Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, total)} of {total}
                 </p>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={currentPage <= 1 || isPending}
+                    onClick={() => goToPage(currentPage - 1)}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1)
+                    .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+                    .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
+                      if (idx > 0 && p - (arr[idx - 1]) > 1) acc.push("ellipsis");
+                      acc.push(p);
+                      return acc;
+                    }, [])
+                    .map((item, idx) =>
+                      item === "ellipsis" ? (
+                        <span key={`e-${idx}`} className="px-1 text-sm text-muted-foreground">...</span>
+                      ) : (
+                        <Button
+                          key={item}
+                          variant={item === currentPage ? "default" : "ghost"}
+                          size="sm"
+                          className="w-8 h-8 p-0"
+                          disabled={isPending}
+                          onClick={() => goToPage(item)}
+                        >
+                          {item}
+                        </Button>
+                      )
+                    )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={currentPage >= totalPages || isPending}
+                    onClick={() => goToPage(currentPage + 1)}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
               </div>
             )}
           </>

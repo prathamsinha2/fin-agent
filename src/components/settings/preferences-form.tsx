@@ -1,9 +1,9 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Mail, Globe, Bell, Shield, Plug } from "lucide-react";
+import { Mail, Globe, Bell, Shield, Plug, LogOut, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,7 +16,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { useClerk } from "@clerk/nextjs";
 import { updatePreferences } from "@/actions/preferences";
+import { deleteAllUserData } from "@/actions/gmail";
 import { CURRENCIES, TIMEZONES } from "@/lib/constants";
 import { GmailConnect } from "@/components/settings/gmail-connect";
 import type { UserPreferences, GmailSyncProgress } from "@/types/database";
@@ -36,7 +49,26 @@ interface PreferencesFormProps {
 
 export function PreferencesForm({ preferences, email, gmailStatus }: PreferencesFormProps) {
   const router = useRouter();
+  const { signOut } = useClerk();
   const [isPending, startTransition] = useTransition();
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  async function handleDeleteAllData() {
+    setIsDeleting(true);
+    try {
+      const result = await deleteAllUserData();
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("All data deleted successfully");
+      router.refresh();
+    } catch {
+      toast.error("Failed to delete data");
+    } finally {
+      setIsDeleting(false);
+    }
+  }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -228,6 +260,75 @@ export function PreferencesForm({ preferences, email, gmailStatus }: Preferences
         <Button type="submit" disabled={isPending} size="lg">
           {isPending ? "Saving..." : "Save Preferences"}
         </Button>
+      </div>
+
+      {/* Danger Zone */}
+      <div className="glass-card p-6 border-destructive/30">
+        <div className="flex items-center gap-2 mb-1">
+          <Trash2 className="w-4 h-4 text-destructive" />
+          <h2 className="text-lg font-semibold text-foreground">Danger Zone</h2>
+        </div>
+        <p className="text-sm text-muted-foreground mb-5">
+          Irreversible actions — proceed with caution
+        </p>
+
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-foreground">Delete All Data</p>
+              <p className="text-xs text-muted-foreground">
+                Permanently delete all your emails, transactions, subscriptions, analytics, and chat history
+              </p>
+            </div>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button type="button" variant="destructive" size="sm" disabled={isDeleting}>
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  {isDeleting ? "Deleting..." : "Delete All Data"}
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This will permanently delete all your data including email receipts,
+                    transactions, subscriptions, spending analytics, and AI chat history.
+                    This action cannot be undone.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={handleDeleteAllData}
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  >
+                    Delete Everything
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+
+          <Separator />
+
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-foreground">Sign Out</p>
+              <p className="text-xs text-muted-foreground">
+                Sign out of your FinTrack account
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => signOut({ redirectUrl: "/" })}
+            >
+              <LogOut className="w-4 h-4 mr-2" />
+              Sign Out
+            </Button>
+          </div>
+        </div>
       </div>
     </form>
   );

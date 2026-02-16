@@ -1,16 +1,16 @@
 "use client";
 
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useClerk } from "@clerk/nextjs";
 import {
   Receipt,
   CreditCard,
   BarChart3,
   Bot,
   Settings,
-  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { FinTrackLogo } from "@/components/ui/fintrack-logo";
@@ -35,7 +35,7 @@ interface SidebarProps {
 
 export function Sidebar({ user, children }: SidebarProps) {
   const pathname = usePathname();
-  const { signOut } = useClerk();
+  const [collapsed, setCollapsed] = useState(false);
 
   const displayName =
     [user.firstName, user.lastName].filter(Boolean).join(" ") || "User";
@@ -45,11 +45,44 @@ export function Sidebar({ user, children }: SidebarProps) {
   return (
     <div className="flex min-h-screen bg-background">
       {/* Sidebar */}
-      <aside className="hidden lg:flex flex-col w-60 border-r border-border/50 bg-sidebar p-4 shrink-0">
-        <Link href="/" className="flex items-center gap-2 px-3 mb-8">
-          <FinTrackLogo size={40} />
-          <span className="text-lg font-bold text-foreground">FinTrack</span>
-        </Link>
+      <aside
+        className={`hidden lg:flex flex-col shrink-0 border-r border-border/50 bg-sidebar p-4 h-screen sticky top-0 transition-all duration-300 ${
+          collapsed ? "w-[72px]" : "w-60"
+        }`}
+      >
+        {/* Header: logo + collapse toggle */}
+        <div className={`flex items-center mb-8 ${collapsed ? "justify-center" : "justify-between"}`}>
+          <Link
+            href="/"
+            className={`flex items-center gap-2 ${collapsed ? "" : "px-3"}`}
+            title="FinTrack"
+          >
+            <FinTrackLogo size={collapsed ? 32 : 40} />
+            {!collapsed && (
+              <span className="text-lg font-bold text-foreground">FinTrack</span>
+            )}
+          </Link>
+          {!collapsed && (
+            <button
+              onClick={() => setCollapsed(true)}
+              className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-primary/10 transition-colors"
+              title="Collapse sidebar"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        {/* Expand button when collapsed */}
+        {collapsed && (
+          <button
+            onClick={() => setCollapsed(false)}
+            className="flex items-center justify-center p-2 mb-4 rounded-md text-muted-foreground hover:text-foreground hover:bg-primary/10 transition-colors"
+            title="Expand sidebar"
+          >
+            <PanelLeftOpen className="w-5 h-5" />
+          </button>
+        )}
 
         <nav className="flex-1 space-y-1">
           {navItems.map((item) => {
@@ -58,39 +91,48 @@ export function Sidebar({ user, children }: SidebarProps) {
               <Link
                 key={item.path}
                 href={item.path}
-                className={active ? "nav-item-active" : "nav-item"}
+                title={collapsed ? item.label : undefined}
+                className={`${active ? "nav-item-active" : "nav-item"} ${
+                  collapsed ? "!px-0 justify-center" : ""
+                }`}
               >
-                <item.icon className="w-5 h-5" />
-                <span className="text-sm font-medium">{item.label}</span>
+                <item.icon className="w-5 h-5 shrink-0" />
+                {!collapsed && (
+                  <span className="text-sm font-medium">{item.label}</span>
+                )}
               </Link>
             );
           })}
         </nav>
 
         <div className="border-t border-border/50 pt-4 mt-4">
-          <div className="flex items-center gap-3 px-3 mb-3">
-            <Avatar>
-              <AvatarImage src={user.imageUrl} alt={displayName} />
-              <AvatarFallback className="bg-primary/20 text-primary text-xs font-bold">
-                {initials}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">
-                {displayName}
-              </p>
-              <p className="text-xs text-muted-foreground truncate">
-                {user.email}
-              </p>
+          {collapsed ? (
+            <div className="flex justify-center" title={displayName}>
+              <Avatar className="w-8 h-8">
+                <AvatarImage src={user.imageUrl} alt={displayName} />
+                <AvatarFallback className="bg-primary/20 text-primary text-[10px] font-bold">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
             </div>
-          </div>
-          <button
-            onClick={() => signOut({ redirectUrl: "/" })}
-            className="nav-item text-destructive hover:text-destructive w-full"
-          >
-            <LogOut className="w-4 h-4" />
-            <span className="text-sm">Sign Out</span>
-          </button>
+          ) : (
+            <div className="flex items-center gap-3 px-3 mb-3">
+              <Avatar>
+                <AvatarImage src={user.imageUrl} alt={displayName} />
+                <AvatarFallback className="bg-primary/20 text-primary text-xs font-bold">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground truncate">
+                  {displayName}
+                </p>
+                <p className="text-xs text-muted-foreground truncate">
+                  {user.email}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </aside>
 

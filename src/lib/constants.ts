@@ -1,4 +1,4 @@
-import type { TransactionCategory } from "@/types/database";
+import type { TransactionCategory, PaymentMode } from "@/types/database";
 
 export const CATEGORY_LABELS: Record<TransactionCategory, string> = {
   streaming: "Streaming",
@@ -10,6 +10,7 @@ export const CATEGORY_LABELS: Record<TransactionCategory, string> = {
   news_media: "News & Media",
   fitness: "Fitness",
   food_delivery: "Food Delivery",
+  groceries: "Groceries",
   transportation: "Transportation",
   shopping: "Shopping",
   insurance: "Insurance",
@@ -33,6 +34,16 @@ export const SUBSCRIPTION_STATUS_LABELS: Record<string, string> = {
   paused: "Paused",
   cancelled: "Cancelled",
   trial: "Trial",
+};
+
+export const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
+  upi: "UPI",
+  credit_card: "Credit Card",
+  debit_card: "Debit Card",
+  net_banking: "Net Banking",
+  wallet: "Wallet",
+  auto_debit: "Auto-Debit",
+  other: "Other",
 };
 
 export const TRANSACTION_TYPE_LABELS: Record<string, string> = {

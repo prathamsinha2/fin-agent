@@ -1,7 +1,10 @@
-import { NextResponse, after } from "next/server";
+import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { runGmailSync } from "@/lib/gmail-sync";
+import type { GmailSyncProgress } from "@/types/database";
+
+export const maxDuration = 300; // 5 minutes max for background sync
 
 export async function POST() {
   const { userId } = await auth();
@@ -26,9 +29,19 @@ export async function POST() {
     return NextResponse.json({ error: "Gmail not connected" }, { status: 400 });
   }
 
-  // Prevent duplicate syncs
+  // Prevent duplicate syncs — but allow restart if stuck for > 5 minutes
   if (user.gmail_sync_status === "running") {
-    return NextResponse.json({ error: "Sync already in progress" }, { status: 409 });
+    const { data: progressData } = await admin
+      .from("users")
+      .select("gmail_sync_progress")
+      .eq("id", user.id)
+      .single();
+    const startedAt = (progressData?.gmail_sync_progress as GmailSyncProgress)?.started_at;
+    const staleMinutes = startedAt ? (Date.now() - new Date(startedAt).getTime()) / 60_000 : Infinity;
+    if (staleMinutes < 5) {
+      return NextResponse.json({ error: "Sync already in progress" }, { status: 409 });
+    }
+    // Stale sync — allow restart
   }
 
   // Set status to running with initial progress
@@ -42,23 +55,23 @@ export async function POST() {
       skipped: 0,
       failed: 0,
       started_at: new Date().toISOString(),
+      logs: ["[Starting] Sync initiated..."],
     },
   }).eq("id", user.id);
 
-  // Run sync in background after response is sent
-  after(async () => {
-    try {
-      await runGmailSync(user.id);
-    } catch (err) {
-      console.error("Background sync failed:", err);
-      await admin.from("users").update({
-        gmail_sync_status: "failed",
-        gmail_sync_progress: {
-          phase: "done",
-          error: "Unexpected sync failure",
-        },
-      }).eq("id", user.id);
-    }
+  // Fire-and-forget: run sync as a detached promise.
+  // In dev mode the Node process stays alive so this works.
+  // stdout/console output will show in the terminal normally.
+  void runGmailSync(user.id).catch(async (err) => {
+    console.error("Background sync failed:", err);
+    await admin.from("users").update({
+      gmail_sync_status: "failed",
+      gmail_sync_progress: {
+        phase: "done",
+        error: `Sync crashed: ${err instanceof Error ? err.message : String(err)}`,
+        logs: [`[ERROR] Sync crashed: ${err instanceof Error ? err.message : String(err)}`],
+      },
+    }).eq("id", user.id);
   });
 
   return NextResponse.json({ started: true });

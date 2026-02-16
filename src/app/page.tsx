@@ -15,7 +15,6 @@ import {
   Linkedin,
   Sparkles,
   Lock,
-  LogIn,
   Hand,
   ChevronDown,
 } from "lucide-react";
@@ -187,13 +186,20 @@ export default function LandingPage() {
             <FinTrackLogo size={36} />
             <span className="font-bold text-foreground">FinTrack</span>
           </div>
-          <Link
-            href="/sign-in"
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <LogIn className="w-3.5 h-3.5" />
-            sign in
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/sign-in"
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              login
+            </Link>
+            <Link
+              href="/sign-up"
+              className="text-sm bg-primary text-primary-foreground px-4 py-1.5 rounded-lg font-medium hover:bg-primary/90 transition-colors"
+            >
+              sign up
+            </Link>
+          </div>
         </div>
       </nav>
 

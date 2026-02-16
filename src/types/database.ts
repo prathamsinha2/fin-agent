@@ -1,3 +1,5 @@
+export type PaymentMode = "upi" | "credit_card" | "debit_card" | "net_banking" | "wallet" | "auto_debit" | "other";
+
 export type TransactionCategory =
   | "streaming"
   | "music"
@@ -8,6 +10,7 @@ export type TransactionCategory =
   | "news_media"
   | "fitness"
   | "food_delivery"
+  | "groceries"
   | "transportation"
   | "shopping"
   | "insurance"
@@ -27,6 +30,7 @@ export interface GmailSyncProgress {
   failed?: number;
   started_at?: string;
   error?: string;
+  logs?: string[];
 }
 
 export interface User {
@@ -57,6 +61,8 @@ export interface Transaction {
   description: string | null;
   transaction_date: string;
   source: "manual" | "email" | "ai_detected";
+  payment_mode: PaymentMode | null;
+  payment_source: string | null;
   subscription_id: string | null;
   ai_confidence: number | null;
   ai_category_suggestion: string | null;

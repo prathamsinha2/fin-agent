@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createTransaction, updateTransaction } from "@/actions/transactions";
-import { CATEGORY_LABELS, TRANSACTION_TYPE_LABELS } from "@/lib/constants";
+import { CATEGORY_LABELS, TRANSACTION_TYPE_LABELS, PAYMENT_MODE_LABELS } from "@/lib/constants";
 import type { Transaction } from "@/types/database";
 
 interface TransactionDialogProps {
@@ -49,6 +49,8 @@ export function TransactionDialog({
       category: (form.get("category") as string) || null,
       transaction_date: form.get("transaction_date") as string,
       description: (form.get("description") as string) || null,
+      payment_mode: (form.get("payment_mode") as string) || null,
+      payment_source: (form.get("payment_source") as string) || null,
     };
 
     setErrors({});
@@ -147,6 +149,33 @@ export function TransactionDialog({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label>Payment Mode</Label>
+              <Select name="payment_mode" defaultValue={transaction?.payment_mode ?? ""}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(PAYMENT_MODE_LABELS).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="payment_source">Payment Source</Label>
+              <Input
+                id="payment_source"
+                name="payment_source"
+                placeholder="e.g. HDFC Bank, Google Pay"
+                defaultValue={transaction?.payment_source ?? ""}
+              />
             </div>
           </div>
 
