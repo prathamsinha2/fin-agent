@@ -564,10 +564,15 @@ async function rateLimitedFetch(url: string, options: RequestInit): Promise<Resp
 
     // On 429: wait for the window to clear, then retry
     if (res.status === 429 && attempt < MAX_RETRIES) {
-      // Respect Retry-After header if present
+      // Respect Retry-After header if present, but cap at 120s
       const retryAfter = res.headers.get("Retry-After") || res.headers.get("retry-after");
       if (retryAfter) {
         const seconds = parseInt(retryAfter, 10);
+        if (!isNaN(seconds) && seconds > 120) {
+          // Daily/hourly limit hit — don't wait, fail fast to trigger regex fallback
+          console.log(`[Cerebras] 429 — Retry-After: ${seconds}s (too long), failing immediately`);
+          throw new RateLimitError(`Rate limit: Retry-After ${seconds}s exceeds cap`);
+        }
         if (!isNaN(seconds) && seconds > 0) {
           console.log(`[Cerebras] 429 — Retry-After: ${seconds}s, waiting...`);
           await new Promise((r) => setTimeout(r, seconds * 1000 + 1000));
